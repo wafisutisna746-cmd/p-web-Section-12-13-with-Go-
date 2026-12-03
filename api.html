@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>API Demo - School App</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+{{template "navbar" .Session}}
+<div class="container mt-4">
+  <div class="row g-4">
+    <div class="col-md-4">
+      <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white"><h5 class="mb-0">Add via JSON API</h5></div>
+        <div class="card-body">
+          <div id="msg"></div>
+          <form id="apiForm">
+            <div class="mb-3">
+              <label class="form-label">NIM</label>
+              <input type="text" id="nim" class="form-control" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Name</label>
+              <input type="text" id="name" class="form-control" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Major</label>
+              <select id="major_id" class="form-select" required></select>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">POST /api/students</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-8">
+      <div class="card shadow-sm">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+          <h5 class="mb-0">Students (Live via fetch)</h5>
+          <button class="btn btn-outline-light btn-sm" onclick="loadStudents()">Reload</button>
+        </div>
+        <div class="card-body">
+          <table class="table table-bordered table-striped align-middle">
+            <thead class="table-dark">
+              <tr><th>ID</th><th>NIM</th><th>Name</th><th>Major</th><th>Action</th></tr>
+            </thead>
+            <tbody id="studentBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const isAdmin = {{if .Session.IsAdmin}}true{{else}}false{{end}};
+const csrfToken = "{{.Session.CSRFToken}}";
+
+function showMsg(text, type) {
+  document.getElementById('msg').innerHTML = `<div class="alert alert-${type} py-2">${text}</div>`;
+}
+
+async function loadMajors() {
+  const res = await fetch('/api/majors');
+  const majors = await res.json();
+  const sel = document.getElementById('major_id');
+  sel.innerHTML = '<option value="">-- Select Major --</option>' +
+    majors.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+}
+
+async function loadStudents() {
+  const res = await fetch('/api/students');
+  const list = await res.json();
+  const tbody = document.getElementById('studentBody');
+  tbody.innerHTML = list.map(s => `
+    <tr>
+      <td>${s.id}</td>
+      <td>${s.nim}</td>
+      <td>${s.name}</td>
+      <td>${s.major}</td>
+      <td>
+        ${isAdmin ? `<button class="btn btn-danger btn-sm" onclick="deleteStudent(${s.id})">Delete</button>` : '<span class="text-muted small">View only</span>'}
+      </td>
+    </tr>
+  `).join('');
+}
+
+document.getElementById('apiForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = {
+    nim: document.getElementById('nim').value,
+    name: document.getElementById('name').value,
+    major_id: Number(document.getElementById('major_id').value)
+  };
+  const res = await fetch('/api/students', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': csrfToken
+    },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    showMsg(`${res.status}: ${data.error}`, 'danger');
+    return;
+  }
+  showMsg(`201 Created: ${data.name} (${data.major})`, 'success');
+  e.target.reset();
+  loadStudents();
+});
+
+async function deleteStudent(id) {
+  if (!confirm('Delete via API?')) return;
+  const res = await fetch(`/api/students/${id}`, {
+    method: 'DELETE',
+    headers: { 'X-CSRF-Token': csrfToken }
+  });
+  if (res.status === 204) {
+    showMsg(`204 Deleted student #${id}`, 'warning');
+    loadStudents();
+  } else {
+    const data = await res.json();
+    showMsg(`${res.status}: ${data.error}`, 'danger');
+  }
+}
+
+loadMajors();
+loadStudents();
+</script>
+</body>
+</html>
